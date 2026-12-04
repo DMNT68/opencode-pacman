@@ -115,11 +115,34 @@ function drawPacman( ctx, p, frame ) {
   ctx.fill();
 }
 
+function drawGhostEyes( ctx, cx, cy, g ) {
+  const dir = DIRS[ g.dir ] || { x: 0, y: 0 };
+  const ex = dir.x * 1.6;
+  const ey = dir.y * 1.6;
+  for ( const off of [ -3.5, 3.5 ] ) {
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.arc( cx + off, cy - 1, 3, 0, Math.PI * 2 );
+    ctx.fill();
+    ctx.fillStyle = '#0000bb';
+    ctx.beginPath();
+    ctx.arc( cx + off + ex, cy - 1 + ey, 1.5, 0, Math.PI * 2 );
+    ctx.fill();
+  }
+}
+
 function drawGhost( ctx, g, color, frame, index, powerFrames ) {
   const { cx, cy: baseCy } = cellCenter( g.x, g.y );
   // Balanceo solo visual: no toca g.x ni g.y.
   const bob = g.pen === 'waiting' ? Math.sin( frame * 0.12 + index * 1.7 ) * 2 : 0;
   const cy = baseCy + bob;
+
+  // Comido: solo quedan los ojos, sin cuerpo.
+  if ( g.eaten ) {
+    drawGhostEyes( ctx, cx, cy, g );
+    return;
+  }
+
   const r = TILE / 2 - 1;
   const top = cy - r;
   const bottom = cy + r;
@@ -150,20 +173,7 @@ function drawGhost( ctx, g, color, frame, index, powerFrames ) {
   ctx.closePath();
   ctx.fill();
 
-  // ojos mirando segun direccion
-  const dir = DIRS[ g.dir ] || { x: 0, y: 0 };
-  const ex = dir.x * 1.6;
-  const ey = dir.y * 1.6;
-  for ( const off of [ -3.5, 3.5 ] ) {
-    ctx.fillStyle = '#fff';
-    ctx.beginPath();
-    ctx.arc( cx + off, cy - 1, 3, 0, Math.PI * 2 );
-    ctx.fill();
-    ctx.fillStyle = '#0000bb';
-    ctx.beginPath();
-    ctx.arc( cx + off + ex, cy - 1 + ey, 1.5, 0, Math.PI * 2 );
-    ctx.fill();
-  }
+  drawGhostEyes( ctx, cx, cy, g );
 }
 
 function drawHUD( ctx, game, W ) {

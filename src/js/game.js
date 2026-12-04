@@ -19,6 +19,9 @@ const DIR_PRIORITY = [ 'up', 'left', 'down', 'right' ];
 
 const POWER_FRAMES = 480;       // 8 s a 60 fps
 const POWER_PELLET_SCORE = 50;
+const GHOST_CHAIN = [ 200, 400, 800, 1600 ];
+const RESPAWN_DELAY = 360;         // 6 s en la pen tras ser comido
+const PEN_CELL = { x: 13, y: 14 }; // celda destino de los ojos
 
 // Crea una partida nueva. Copia MAZE (pristino) a game.grid para poder comer
 // dots sin destruir el original, y reiniciar.
@@ -56,6 +59,8 @@ function createGame() {
       releaseDelay: g.releaseDelay,
       penFrames: 0,
       pen: 'waiting',
+      waitFrames: g.releaseDelay,
+      eaten: false,
       reversePending: false,
     } ) ),
   };
@@ -75,6 +80,7 @@ function isWall( grid, x, y, actor, ghost ) {
   if ( v === 1 ) return true;
   if ( v === 3 ) {
     if ( actor === 'pacman' ) return true;
+    if ( ghost && ghost.eaten ) return false; // los ojos vuelven a la pen
     if ( ghost && ghost.pen === 'free' ) return true;
   }
   return false;
@@ -217,12 +223,18 @@ function targetFor( game, g ) {
 }
 
 function decideGhost( game, g ) {
+  if ( g.eaten ) {
+    chooseByBfs( game, g, PEN_CELL );
+    return;
+  }
   if ( game.powerFrames > 0 ) {
     chooseAway( game, g );
     return;
   }
   if ( g.kind === 'hunter' ) {
-    chooseByBfs( game, g );
+    const px = Math.round( game.pacman.x );
+    const py = Math.round( game.pacman.y );
+    chooseByBfs( game, g, { x: px, y: py } );
     return;
   }
   chooseToward( game, g, targetFor( game, g ) );
@@ -258,12 +270,10 @@ function bfsDistances( grid, start, ghost ) {
   return dist;
 }
 
-function chooseByBfs( game, g ) {
+function chooseByBfs( game, g, target ) {
   const grid = game.grid;
   const width = grid[ 0 ].length;
-  const px = Math.round( game.pacman.x );
-  const py = Math.round( game.pacman.y );
-  const dist = bfsDistances( grid, { x: px, y: py }, g );
+  const dist = bfsDistances( grid, target, g );
 
   const options = DIR_PRIORITY.filter(
     ( dir ) => dir !== OPPOSITE[ g.dir ] && canMove( grid, g.x, g.y, dir, 'ghost', g )
@@ -288,7 +298,7 @@ function chooseByBfs( game, g ) {
   if ( best !== null && bestDist !== Infinity ) {
     g.dir = best;
   } else {
-    chooseToward( game, g, { x: px, y: py } );
+    chooseToward( game, g, target );
   }
 }
 
@@ -299,7 +309,7 @@ function moveGhost( game, g ) {
   // Espera en la pen hasta que le toca salir.
   if ( g.pen === 'waiting' ) {
     g.penFrames++;
-    if ( g.penFrames < g.releaseDelay ) return;
+    if ( g.penFrames < g.waitFrames ) return;
     g.pen = 'leaving';
   }
 
@@ -316,6 +326,15 @@ function moveGhost( game, g ) {
   if ( aligned( g.x ) && aligned( g.y ) ) {
     g.x = Math.round( g.x );
     g.y = Math.round( g.y );
+    // Los ojos llegan a la pen: reaparecen tras RESPAWN_DELAY.
+    if ( g.eaten && g.x === PEN_CELL.x && g.y === PEN_CELL.y ) {
+      g.pen = 'waiting';
+      g.penFrames = 0;
+      g.waitFrames = RESPAWN_DELAY;
+      g.eaten = false;
+      g.dir = 'up';
+      return;
+    }
     if ( g.reversePending ) {
       // Invertir solo aqui para no romper aligned a mitad de celda.
       g.reversePending = false;
@@ -347,6 +366,8 @@ function resetPositions( game ) {
     g.dir = 'up';
     g.penFrames = 0;
     g.pen = 'waiting';
+    g.waitFrames = GHOST_STARTS[ i ].releaseDelay;
+    g.eaten = false;
     g.reversePending = false;
   } );
 }
@@ -360,15 +381,23 @@ function update( game ) {
   game.ghosts.forEach( ( g ) => moveGhost( game, g ) );
 
   for ( const g of game.ghosts ) {
-    if ( collides( game.pacman, g ) ) {
-      game.lives--;
-      if ( game.lives <= 0 ) {
-        game.state = 'lost';
-        return;
-      }
-      resetPositions( game );
-      break;
+    if ( g.eaten ) continue;
+    if ( !collides( game.pacman, g ) ) continue;
+    if ( game.powerFrames > 0 && g.pen === 'free' ) {
+      const points = GHOST_CHAIN[ Math.min( game.ghostsEaten, GHOST_CHAIN.length - 1 ) ];
+      game.score += points;
+      game.ghostsEaten++;
+      g.eaten = true;
+      g.reversePending = false;
+      continue;
     }
+    game.lives--;
+    if ( game.lives <= 0 ) {
+      game.state = 'lost';
+      return;
+    }
+    resetPositions( game );
+    break;
   }
 
   if ( game.powerFrames > 0 ) {
