@@ -5,6 +5,9 @@ const TILE = 20;
 const WALL_COLOR = '#2121ff';
 const DOOR_COLOR = '#ffb8ff';
 const DOT_COLOR = '#ffb897';
+const FRIGHTENED_COLOR = '#2121ff';
+const FRIGHTENED_FLASH_COLOR = '#ffffff';
+const FRIGHTENED_FLASH_FRAMES = 120;
 
 function cellCenter( x, y ) {
   return { cx: x * TILE + TILE / 2, cy: y * TILE + TILE / 2 };
@@ -112,7 +115,7 @@ function drawPacman( ctx, p, frame ) {
   ctx.fill();
 }
 
-function drawGhost( ctx, g, color, frame, index ) {
+function drawGhost( ctx, g, color, frame, index, powerFrames ) {
   const { cx, cy: baseCy } = cellCenter( g.x, g.y );
   // Balanceo solo visual: no toca g.x ni g.y.
   const bob = g.pen === 'waiting' ? Math.sin( frame * 0.12 + index * 1.7 ) * 2 : 0;
@@ -123,7 +126,19 @@ function drawGhost( ctx, g, color, frame, index ) {
   const left = cx - r;
   const right = cx + r;
 
-  ctx.fillStyle = color;
+  // Asustado: azul y parpadeo blanco en los ultimos 120 frames.
+  const frightened = powerFrames > 0 && g.pen === 'free' && !g.eaten;
+  let body = color;
+  if ( frightened ) {
+    body = FRIGHTENED_COLOR;
+    if ( powerFrames <= FRIGHTENED_FLASH_FRAMES ) {
+      body = Math.floor( powerFrames / 15 ) % 2 === 0
+        ? FRIGHTENED_COLOR
+        : FRIGHTENED_FLASH_COLOR;
+    }
+  }
+
+  ctx.fillStyle = body;
   ctx.beginPath();
   ctx.arc( cx, cy - 1, r, Math.PI, 0, false ); // cabeza
   ctx.lineTo( right, bottom );
@@ -177,7 +192,7 @@ function draw( ctx, game, frame ) {
   drawPowerPellets( ctx, grid, frame );
   drawPacman( ctx, game.pacman, frame );
   game.ghosts.forEach( ( g, i ) =>
-    drawGhost( ctx, g, g.color || GHOST_COLORS[ i ] || '#ff0000', frame, i )
+    drawGhost( ctx, g, g.color || GHOST_COLORS[ i ] || '#ff0000', frame, i, game.powerFrames )
   );
   drawHUD( ctx, game, W );
 }
