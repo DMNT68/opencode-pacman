@@ -98,8 +98,11 @@ function drawPacman( ctx, p, frame ) {
   ctx.fill();
 }
 
-function drawGhost( ctx, g, color ) {
-  const { cx, cy } = cellCenter( g.x, g.y );
+function drawGhost( ctx, g, color, frame, index ) {
+  const { cx, cy: baseCy } = cellCenter( g.x, g.y );
+  // Balanceo solo visual: no toca g.x ni g.y.
+  const bob = g.pen === 'waiting' ? Math.sin( frame * 0.12 + index * 1.7 ) * 2 : 0;
+  const cy = baseCy + bob;
   const r = TILE / 2 - 1;
   const top = cy - r;
   const bottom = cy + r;
@@ -158,7 +161,9 @@ function draw( ctx, game, frame ) {
   drawDoor( ctx, grid );
   drawDots( ctx, grid );
   drawPacman( ctx, game.pacman, frame );
-  game.ghosts.forEach( ( g, i ) => drawGhost( ctx, g, g.color || GHOST_COLORS[ i ] || '#ff0000' ) );
+  game.ghosts.forEach( ( g, i ) =>
+    drawGhost( ctx, g, g.color || GHOST_COLORS[ i ] || '#ff0000', frame, i )
+  );
   drawHUD( ctx, game, W );
 }
 
