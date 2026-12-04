@@ -13,6 +13,9 @@ const OPPOSITE = { left: 'right', right: 'left', up: 'down', down: 'up' };
 const PACMAN_SPEED = 0.125; // 1/8 celda/frame -> alinea cada 8 frames
 const GHOST_SPEED = 0.1;    // 1/10 celda/frame
 const HUNTER_SPEED = 1 / 9; // 1/9 celda/frame -> alinea cada 9 frames
+const CLYDE_SHY_DISTANCE = 8; // celdas
+const CLYDE_CORNER = { x: 1, y: 29 };
+const DIR_PRIORITY = [ 'up', 'left', 'down', 'right' ];
 
 // Crea una partida nueva. Copia MAZE (pristino) a game.grid para poder comer
 // dots sin destruir el original, y reiniciar.
@@ -118,34 +121,127 @@ function movePacman( game ) {
   wrapTunnel( p, width );
 }
 
-function decideGhost( game, g ) {
-  const grid = game.grid;
-  const p = game.pacman;
+function manhattan( a, b ) {
+  return Math.abs( a.x - b.x ) + Math.abs( a.y - b.y );
+}
 
-  const options = Object.keys( DIRS ).filter(
+// Elige la direccion legal que mas acerque (Manhattan) al objetivo.
+// El desempate sigue DIR_PRIORITY: up, left, down, right.
+function chooseToward( game, g, target ) {
+  const grid = game.grid;
+  const options = DIR_PRIORITY.filter(
     ( dir ) => dir !== OPPOSITE[ g.dir ] && canMove( grid, g.x, g.y, dir, 'ghost', g )
   );
   // Sin salida (callejon): permitir el giro de 180.
-  const choices = options.length ? options : [ '' + OPPOSITE[ g.dir ] ];
+  const choices = options.length ? options : [ OPPOSITE[ g.dir ] ];
 
-  if ( g.kind === 'hunter' ) {
-    const px = Math.round( p.x );
-    const py = Math.round( p.y );
-    let best = choices[ 0 ];
-    let bestDist = Infinity;
-    for ( const dir of choices ) {
-      const d = DIRS[ dir ];
-      const nx = g.x + d.x;
-      const ny = g.y + d.y;
-      const dist = Math.abs( nx - px ) + Math.abs( ny - py );
-      if ( dist < bestDist ) {
-        bestDist = dist;
-        best = dir;
-      }
+  let best = choices[ 0 ];
+  let bestDist = Infinity;
+  for ( const dir of choices ) {
+    const d = DIRS[ dir ];
+    const dist = manhattan( { x: g.x + d.x, y: g.y + d.y }, target );
+    if ( dist < bestDist ) {
+      bestDist = dist;
+      best = dir;
     }
+  }
+  g.dir = best;
+}
+
+function targetFor( game, g ) {
+  const p = game.pacman;
+  const px = Math.round( p.x );
+  const py = Math.round( p.y );
+  const d = DIRS[ p.dir ] || { x: 0, y: 0 };
+
+  if ( g.kind === 'ambusher' ) {
+    return { x: px + d.x * 4, y: py + d.y * 4 };
+  }
+
+  if ( g.kind === 'flanker' ) {
+    const hunter = game.ghosts.find( ( other ) => other.kind === 'hunter' );
+    const ax = px + d.x * 2;
+    const ay = py + d.y * 2;
+    const hx = hunter ? Math.round( hunter.x ) : px;
+    const hy = hunter ? Math.round( hunter.y ) : py;
+    return { x: 2 * ax - hx, y: 2 * ay - hy };
+  }
+
+  // wanderer: persigue de lejos y se retira a la esquina cuando esta cerca.
+  const near = manhattan( { x: Math.round( g.x ), y: Math.round( g.y ) }, { x: px, y: py } )
+    <= CLYDE_SHY_DISTANCE;
+  return near ? CLYDE_CORNER : { x: px, y: py };
+}
+
+function decideGhost( game, g ) {
+  if ( g.kind === 'hunter' ) {
+    chooseByBfs( game, g );
+    return;
+  }
+  chooseToward( game, g, targetFor( game, g ) );
+}
+
+// Distancias minimas desde start a cada celda, con las mismas reglas de
+// puerta y tunel que usa el movimiento del fantasma.
+function bfsDistances( grid, start, ghost ) {
+  const H = grid.length;
+  const W = grid[ 0 ].length;
+  const dist = grid.map( ( row ) => row.map( () => Infinity ) );
+  dist[ start.y ][ start.x ] = 0;
+  const queue = [ { x: start.x, y: start.y } ];
+
+  for ( let head = 0; head < queue.length; head++ ) {
+    const cur = queue[ head ];
+    const base = dist[ cur.y ][ cur.x ];
+    for ( const dir of Object.keys( DIRS ) ) {
+      const step = DIRS[ dir ];
+      let nx = cur.x + step.x;
+      let ny = cur.y + step.y;
+      // Tunel: envolver la x al otro lado de la fila 14.
+      if ( ny === TUNNEL_ROW && ( nx < 0 || nx >= W ) ) {
+        nx = ( nx + W ) % W;
+      }
+      if ( nx < 0 || nx >= W || ny < 0 || ny >= H ) continue;
+      if ( isWall( grid, nx, ny, 'ghost', ghost ) ) continue;
+      if ( dist[ ny ][ nx ] !== Infinity ) continue;
+      dist[ ny ][ nx ] = base + 1;
+      queue.push( { x: nx, y: ny } );
+    }
+  }
+  return dist;
+}
+
+function chooseByBfs( game, g ) {
+  const grid = game.grid;
+  const width = grid[ 0 ].length;
+  const px = Math.round( game.pacman.x );
+  const py = Math.round( game.pacman.y );
+  const dist = bfsDistances( grid, { x: px, y: py }, g );
+
+  const options = DIR_PRIORITY.filter(
+    ( dir ) => dir !== OPPOSITE[ g.dir ] && canMove( grid, g.x, g.y, dir, 'ghost', g )
+  );
+  // Sin salida (callejon): permitir el giro de 180.
+  const choices = options.length ? options : [ OPPOSITE[ g.dir ] ];
+
+  let best = null;
+  let bestDist = Infinity;
+  for ( const dir of choices ) {
+    const d = DIRS[ dir ];
+    let nx = Math.round( g.x ) + d.x;
+    const ny = Math.round( g.y ) + d.y;
+    if ( ny === TUNNEL_ROW ) nx = ( nx + width ) % width;
+    const nd = dist[ ny ] ? dist[ ny ][ nx ] : Infinity;
+    if ( nd < bestDist ) {
+      bestDist = nd;
+      best = dir;
+    }
+  }
+
+  if ( best !== null && bestDist !== Infinity ) {
     g.dir = best;
   } else {
-    g.dir = choices[ Math.floor( Math.random() * choices.length ) ];
+    chooseToward( game, g, { x: px, y: py } );
   }
 }
 
