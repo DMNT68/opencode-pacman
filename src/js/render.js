@@ -5,6 +5,9 @@ const TILE = 20;
 const WALL_COLOR = '#2121ff';
 const DOOR_COLOR = '#ffb8ff';
 const DOT_COLOR = '#ffb897';
+const FRIGHTENED_COLOR = '#2121ff';
+const FRIGHTENED_FLASH_COLOR = '#ffffff';
+const FRIGHTENED_FLASH_FRAMES = 120;
 
 function cellCenter( x, y ) {
   return { cx: x * TILE + TILE / 2, cy: y * TILE + TILE / 2 };
@@ -79,6 +82,20 @@ function drawDots( ctx, grid ) {
   }
 }
 
+function drawPowerPellets( ctx, grid, frame ) {
+  ctx.fillStyle = DOT_COLOR;
+  const r = 5 + Math.sin( frame * 0.15 );
+  for ( let y = 0; y < grid.length; y++ ) {
+    for ( let x = 0; x < grid[ 0 ].length; x++ ) {
+      if ( grid[ y ][ x ] !== 4 ) continue;
+      const { cx, cy } = cellCenter( x, y );
+      ctx.beginPath();
+      ctx.arc( cx, cy, r, 0, Math.PI * 2 );
+      ctx.fill();
+    }
+  }
+}
+
 function drawPacman( ctx, p, frame ) {
   const { cx, cy } = cellCenter( p.x, p.y );
   let rot = 0;
@@ -98,30 +115,7 @@ function drawPacman( ctx, p, frame ) {
   ctx.fill();
 }
 
-function drawGhost( ctx, g, color, frame, index ) {
-  const { cx, cy: baseCy } = cellCenter( g.x, g.y );
-  // Balanceo solo visual: no toca g.x ni g.y.
-  const bob = g.pen === 'waiting' ? Math.sin( frame * 0.12 + index * 1.7 ) * 2 : 0;
-  const cy = baseCy + bob;
-  const r = TILE / 2 - 1;
-  const top = cy - r;
-  const bottom = cy + r;
-  const left = cx - r;
-  const right = cx + r;
-
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.arc( cx, cy - 1, r, Math.PI, 0, false ); // cabeza
-  ctx.lineTo( right, bottom );
-  // falda ondulada (3 picos)
-  ctx.lineTo( right - r * 0.66, bottom - 4 );
-  ctx.lineTo( cx, bottom );
-  ctx.lineTo( left + r * 0.66, bottom - 4 );
-  ctx.lineTo( left, bottom );
-  ctx.closePath();
-  ctx.fill();
-
-  // ojos mirando segun direccion
+function drawGhostEyes( ctx, cx, cy, g ) {
   const dir = DIRS[ g.dir ] || { x: 0, y: 0 };
   const ex = dir.x * 1.6;
   const ey = dir.y * 1.6;
@@ -135,6 +129,51 @@ function drawGhost( ctx, g, color, frame, index ) {
     ctx.arc( cx + off + ex, cy - 1 + ey, 1.5, 0, Math.PI * 2 );
     ctx.fill();
   }
+}
+
+function drawGhost( ctx, g, color, frame, index, powerFrames ) {
+  const { cx, cy: baseCy } = cellCenter( g.x, g.y );
+  // Balanceo solo visual: no toca g.x ni g.y.
+  const bob = g.pen === 'waiting' ? Math.sin( frame * 0.12 + index * 1.7 ) * 2 : 0;
+  const cy = baseCy + bob;
+
+  // Comido: solo quedan los ojos, sin cuerpo.
+  if ( g.eaten ) {
+    drawGhostEyes( ctx, cx, cy, g );
+    return;
+  }
+
+  const r = TILE / 2 - 1;
+  const top = cy - r;
+  const bottom = cy + r;
+  const left = cx - r;
+  const right = cx + r;
+
+  // Asustado: azul y parpadeo blanco en los ultimos 120 frames.
+  const frightened = powerFrames > 0 && g.pen === 'free' && !g.eaten;
+  let body = color;
+  if ( frightened ) {
+    body = FRIGHTENED_COLOR;
+    if ( powerFrames <= FRIGHTENED_FLASH_FRAMES ) {
+      body = Math.floor( powerFrames / 15 ) % 2 === 0
+        ? FRIGHTENED_COLOR
+        : FRIGHTENED_FLASH_COLOR;
+    }
+  }
+
+  ctx.fillStyle = body;
+  ctx.beginPath();
+  ctx.arc( cx, cy - 1, r, Math.PI, 0, false ); // cabeza
+  ctx.lineTo( right, bottom );
+  // falda ondulada (3 picos)
+  ctx.lineTo( right - r * 0.66, bottom - 4 );
+  ctx.lineTo( cx, bottom );
+  ctx.lineTo( left + r * 0.66, bottom - 4 );
+  ctx.lineTo( left, bottom );
+  ctx.closePath();
+  ctx.fill();
+
+  drawGhostEyes( ctx, cx, cy, g );
 }
 
 function drawHUD( ctx, game, W ) {
@@ -160,9 +199,10 @@ function draw( ctx, game, frame ) {
   drawWalls( ctx, grid );
   drawDoor( ctx, grid );
   drawDots( ctx, grid );
+  drawPowerPellets( ctx, grid, frame );
   drawPacman( ctx, game.pacman, frame );
   game.ghosts.forEach( ( g, i ) =>
-    drawGhost( ctx, g, g.color || GHOST_COLORS[ i ] || '#ff0000', frame, i )
+    drawGhost( ctx, g, g.color || GHOST_COLORS[ i ] || '#ff0000', frame, i, game.powerFrames )
   );
   drawHUD( ctx, game, W );
 }
