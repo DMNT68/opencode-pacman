@@ -49,9 +49,9 @@ build, tests ni linter. Repo de curso sobre Spec Driven Development.
 
 - Movimiento por rejilla: los actores se alinean a celdas enteras antes de
   decidir giros y colisiones (`aligned`, tolerancia 1e-3). Velocidades
-  fraccionarias: Pac-Man 0.125 (1 celda/8 frames), fantasmas 0.1 (1 celda/10
-  frames) y cazador `1/9` (1 celda/9 frames). Mantén velocidades compatibles
-  con esa alineación o el movimiento se desincroniza.
+  fraccionarias: Pac-Man 0.125 (1 celda/8 frames), fantasmas `1/12`
+  (1 celda/12 frames) y cazador `1/11` (1 celda/11 frames). Mantén
+  velocidades compatibles con esa alineación o el movimiento se desincroniza.
 - `TILE = 20` en `render.js`. El canvas es 560×620 = 28×20 × 31×20, valor
   hardcodeado en `index.html` (`width`/`height`) y en `#game-wrap` de
   `style.css`. Si cambias `TILE` o el tamaño del mapa, actualiza esos tres
@@ -68,7 +68,7 @@ build, tests ni linter. Repo de curso sobre Spec Driven Development.
   `DIR_PRIORITY = up → left → down → right`.
 - Ciclo de la pen: `waiting` (inmóvil, suma `penFrames` hasta `releaseDelay`),
   `leaving` (sube recto hasta `y <= 11`) y `free` (IA normal). Los retardos
-  son 0/120/240/360 frames.
+  son 120/360/600/840 frames (2/6/10/14 s a 60 fps).
 - Sin reentrada: el tile `3` es muro para fantasmas `free`. `resetPositions`
   devuelve a los 4 a `waiting` con `penFrames: 0`.
 - `render.js` balancea visualmente a los `waiting`; el offset no altera `g.x`
