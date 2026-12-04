@@ -42,17 +42,34 @@ build, tests ni linter. Repo de curso sobre Spec Driven Development.
 - `MAZE` es la matriz prístina: NUNCA mutarla. `createGame()` copia fila por
   fila a `game.grid`; comer dots solo modifica `game.grid`.
 - Datos clave: `PACMAN_START { x:13, y:23 }`, `TUNNEL_ROW 14` (wrap lateral),
-  puerta de la pen en fila 12 cols 13-14. `GHOST_STARTS` fija
-  `kind: 'hunter' | 'random'`.
+  puerta de la pen en fila 12 cols 13-14. `GHOST_STARTS` fija `kind`,
+  `color` y `releaseDelay` de cada fantasma.
 
 ## Movimiento / render
 
 - Movimiento por rejilla: los actores se alinean a celdas enteras antes de
   decidir giros y colisiones (`aligned`, tolerancia 1e-3). Velocidades
-  fraccionarias: Pac-Man 0.125 (1 celda/8 frames), fantasma 0.1 (1 celda/10
-  frames). Mantén velocidades compatibles con esa alineación o el movimiento
-  se desincroniza.
+  fraccionarias: Pac-Man 0.125 (1 celda/8 frames), fantasmas 0.1 (1 celda/10
+  frames) y cazador `1/9` (1 celda/9 frames). Mantén velocidades compatibles
+  con esa alineación o el movimiento se desincroniza.
 - `TILE = 20` en `render.js`. El canvas es 560×620 = 28×20 × 31×20, valor
   hardcodeado en `index.html` (`width`/`height`) y en `#game-wrap` de
   `style.css`. Si cambias `TILE` o el tamaño del mapa, actualiza esos tres
   sitios.
+
+## Fantasmas / comportamiento
+
+- Cuatro personalidades en `game.js` según `kind`: `hunter` (BFS a Pac-Man),
+  `ambusher` (4 celdas por delante), `flanker`
+  (`2 × (Pac-Man + 2 delante) − hunter`) y `wanderer` (persigue a más de 8
+  celdas; si no, se retira a la esquina `(1,29)`).
+- Solo el `hunter` usa `bfsDistances`; el resto usa `chooseToward` (Manhattan).
+  La BFS respeta la puerta y el túnel. El desempate de direcciones es
+  `DIR_PRIORITY = up → left → down → right`.
+- Ciclo de la pen: `waiting` (inmóvil, suma `penFrames` hasta `releaseDelay`),
+  `leaving` (sube recto hasta `y <= 11`) y `free` (IA normal). Los retardos
+  son 0/120/240/360 frames.
+- Sin reentrada: el tile `3` es muro para fantasmas `free`. `resetPositions`
+  devuelve a los 4 a `waiting` con `penFrames: 0`.
+- `render.js` balancea visualmente a los `waiting`; el offset no altera `g.x`
+  ni `g.y`.
