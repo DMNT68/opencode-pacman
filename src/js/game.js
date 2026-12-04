@@ -11,8 +11,8 @@ const DIRS = {
 const OPPOSITE = { left: 'right', right: 'left', up: 'down', down: 'up' };
 
 const PACMAN_SPEED = 0.125; // 1/8 celda/frame -> alinea cada 8 frames
-const GHOST_SPEED = 0.1;    // 1/10 celda/frame
-const HUNTER_SPEED = 1 / 9; // 1/9 celda/frame -> alinea cada 9 frames
+const GHOST_SPEED = 1 / 12;  // 1/12 celda/frame -> alinea cada 12 frames
+const HUNTER_SPEED = 1 / 11; // 1/11 celda/frame -> alinea cada 11 frames
 const CLYDE_SHY_DISTANCE = 8; // celdas
 const CLYDE_CORNER = { x: 1, y: 29 };
 const DIR_PRIORITY = [ 'up', 'left', 'down', 'right' ];
